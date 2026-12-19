@@ -76,5 +76,5 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
     }
 
     private static OrcamentoDto Map(Orcamento x) 
-        => new(x.Id, x.OrdemServicoId, x.ClienteId, x.ValorMaoDeObra, x.ValorTotal, x.Status, x.DataCriacao, x.DataDecisao, x.Itens.Select(i => new OrcamentoItemDto(i.ItemCatalogoId, i.ItemCatalogo?.Nome ?? string.Empty, i.Quantidade, i.ValorUnitario, i.ValorTotal)).ToList());
+        => new(x.Id, x.OrdemServicoId, x.ClienteId, x.ValorMaoDeObra, x.ValorTotal, x.Status, x.DataCriacao, x.DataDecisao, x.PrazoEstimadoChegada, x.ObservacaoPrazo, x.PrazoInformadoEm, x.Itens.Select(i => new OrcamentoItemDto(i.ItemCatalogoId, i.ItemCatalogo?.Nome ?? string.Empty, i.Quantidade, i.ValorUnitario, i.ValorTotal)).ToList());
 }

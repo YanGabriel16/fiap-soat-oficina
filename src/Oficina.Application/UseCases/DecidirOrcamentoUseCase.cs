@@ -8,8 +8,8 @@ namespace Oficina.Application.UseCases;
 
 public interface IDecidirOrcamentoUseCase : IUseCase
 {
-    Task ExecutarAsync(Guid ordemId, Guid usuarioId, StatusOrcamento decisao, CancellationToken ct);
-    Task ExecutarNotificacaoExternaAsync(Guid ordemId, StatusOrcamento decisao, CancellationToken ct);
+    Task ExecutarAsync(Guid ordemId, Guid usuarioId, StatusOrcamento decisao, bool aceitaEspera, CancellationToken ct);
+    Task ExecutarNotificacaoExternaAsync(Guid ordemId, StatusOrcamento decisao, bool aceitaEspera, CancellationToken ct);
 }
 
 public sealed class DecidirOrcamentoUseCase(
@@ -19,7 +19,7 @@ public sealed class DecidirOrcamentoUseCase(
     IItemCatalogoRepository itemRepository,
     IUnitOfWork unitOfWork) : IDecidirOrcamentoUseCase
 {
-    public async Task ExecutarAsync(Guid ordemId, Guid usuarioId, StatusOrcamento decisao, CancellationToken ct)
+    public async Task ExecutarAsync(Guid ordemId, Guid usuarioId, StatusOrcamento decisao, bool aceitaEspera, CancellationToken ct)
     {
         var cliente = await clienteRepository.ObterPorUsuarioAsync(usuarioId, ct)
             ?? throw new ConflitoException("Usuário não possui cadastro de cliente.");
@@ -29,13 +29,13 @@ public sealed class DecidirOrcamentoUseCase(
         if (orcamento.ClienteId != cliente.Id)
             throw new ConflitoException("O orçamento não pertence ao cliente autenticado.");
 
-        await AplicarDecisaoAsync(ordemId, decisao, usuarioId, $"Orçamento {decisao}.", ct);
+        await AplicarDecisaoAsync(ordemId, decisao, aceitaEspera, usuarioId, $"Orçamento {decisao}.", ct);
     }
 
-    public Task ExecutarNotificacaoExternaAsync(Guid ordemId, StatusOrcamento decisao, CancellationToken ct)
-        => AplicarDecisaoAsync(ordemId, decisao, Guid.Empty, $"Decisão externa: orçamento {decisao}.", ct);
+    public Task ExecutarNotificacaoExternaAsync(Guid ordemId, StatusOrcamento decisao, bool aceitaEspera, CancellationToken ct)
+        => AplicarDecisaoAsync(ordemId, decisao, aceitaEspera, Guid.Empty, $"Decisão externa: orçamento {decisao}.", ct);
 
-    private async Task AplicarDecisaoAsync(Guid ordemId, StatusOrcamento decisao, Guid usuarioId, string observacao, CancellationToken ct)
+    private async Task AplicarDecisaoAsync(Guid ordemId, StatusOrcamento decisao, bool aceitaEspera, Guid usuarioId, string observacao, CancellationToken ct)
     {
         await unitOfWork.BeginTransactionAsync(ct);
 
@@ -43,35 +43,78 @@ public sealed class DecidirOrcamentoUseCase(
         {
             var orcamento = await orcamentoRepository.ObterPorOrdemAsync(ordemId, ct)
                 ?? throw new OrcamentoNaoEncontradoException();
-            orcamento.Decidir(decisao);
+            if (decisao == StatusOrcamento.Aprovado && !aceitaEspera)
+            {
+                foreach (var item in orcamento.Itens)
+                {
+                    var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
+                        ?? throw new KeyNotFoundException("Item de catálogo não encontrado.");
+
+                    if (item.Quantidade > itemCatalogo.QuantidadeDisponivel)
+                        throw new EstoqueInsuficienteException(
+                            $"Estoque insuficiente para {itemCatalogo.Nome}. Disponível: {itemCatalogo.QuantidadeDisponivel}; necessário: {item.Quantidade}.");
+                }
+            }
+
+            if (decisao == StatusOrcamento.Aprovado && aceitaEspera)
+            {
+                if (orcamento.PrazoEstimadoChegada is null)
+                    throw new ConflitoException("O atendente deve informar o prazo estimado antes da aprovação com espera.");
+
+                orcamento.Decidir(StatusOrcamento.Aprovado);
+            }
+            else
+            {
+                orcamento.Decidir(decisao);
+            }
 
             foreach (var item in orcamento.Itens)
             {
                 var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
                     ?? throw new KeyNotFoundException("Item de catálogo não encontrado para movimentação de estoque.");
 
-                if (decisao == StatusOrcamento.Aprovado)
+                if (orcamento.Status is StatusOrcamento.Aprovado or StatusOrcamento.AprovadoComEspera)
                 {
-                    itemCatalogo.ReservarEstoque(item.Quantidade);
-                    await unitOfWork.AddAsync(
-                        new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueReservado), ct);
-                }
-                else
-                {
-                    if (itemCatalogo.QuantidadeReservada >= item.Quantidade)
+                    var quantidadeDisponivel = itemCatalogo.QuantidadeDisponivel;
+                    var quantidadeReservar = decisao == StatusOrcamento.Aprovado && aceitaEspera
+                        ? Math.Min(item.Quantidade, quantidadeDisponivel)
+                        : item.Quantidade;
+
+                    if (quantidadeReservar > 0)
                     {
-                        itemCatalogo.LiberarReserva(item.Quantidade);
+                        itemCatalogo.ReservarEstoque(quantidadeReservar);
                         await unitOfWork.AddAsync(
-                            new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.ReservaCancelada), ct);
+                            new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueReservado), ct);
                     }
+
+                    var quantidadeFaltante = item.Quantidade - quantidadeReservar;
+                    if (quantidadeFaltante > 0)
+                    {
+                        orcamento.IndicarEspera();
+                        await unitOfWork.AddAsync(
+                            new SolicitacaoPecaOrdem(
+                                ordemId,
+                                item.ItemCatalogoId,
+                                quantidadeFaltante,
+                                orcamento.PrazoEstimadoChegada!.Value), ct);
+                    }
+                }
+                else if (itemCatalogo.QuantidadeReservada >= item.Quantidade)
+                {
+                    itemCatalogo.LiberarReserva(item.Quantidade);
+                    await unitOfWork.AddAsync(
+                        new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.ReservaCancelada), ct);
                 }
             }
 
             var ordem = await ordemRepository.ObterPorIdAsync(ordemId, ct)
                 ?? throw new OrdemNaoEncontradaException();
-            var novoStatus = decisao == StatusOrcamento.Aprovado
-                ? StatusOrdemServico.EmExecucao
-                : StatusOrdemServico.Recebida;
+            var novoStatus = orcamento.Status switch
+            {
+                StatusOrcamento.AprovadoComEspera => StatusOrdemServico.AguardandoPecas,
+                StatusOrcamento.Aprovado => StatusOrdemServico.EmExecucao,
+                _ => StatusOrdemServico.Recebida
+            };
 
             if (ordem.Status == StatusOrdemServico.AguardandoAprovacao)
                 ordem.AlterarStatus(novoStatus);

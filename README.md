@@ -288,6 +288,29 @@ Content-Type: application/json
 
 Valores de `StatusOrcamento`: `Pendente = 0`, `Aprovado = 1`, `Recusado = 2`. O endpoint de status aceita o mesmo formato de `AtualizarStatusOrdemRequest`.
 
+### Aprovação com prazo de peças ✅
+
+A OS permanece em `AguardandoAprovacao` enquanto o atendente informa o prazo estimado:
+
+```text
+Atendente identifica peças faltantes
+  -> informa prazo e observação no orçamento
+
+Cliente aprova sem espera
+  -> permitido somente quando todas as peças estão disponíveis
+
+Cliente aprova com espera
+  -> reserva as peças disponíveis
+  -> cria solicitações das peças faltantes
+  -> muda a OS para AguardandoPecas
+
+Cliente recusa
+  -> cancela a aprovação
+  -> libera eventuais reservas
+```
+
+Quando peças chegam por `POST /api/itens-catalogo/{id}/estoque`, a API atende as solicitações pendentes pela ordem de prazo e reserva as peças recebidas. A OS retorna automaticamente para `EmExecucao` após todas as solicitações serem atendidas.
+
 ### Fluxo de estoque aprovado ✅
 
 O estoque agora segue os estados da OS sem bloquear peças antes da autorização:

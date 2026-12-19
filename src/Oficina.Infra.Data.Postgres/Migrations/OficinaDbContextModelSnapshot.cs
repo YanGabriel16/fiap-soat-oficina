@@ -200,8 +200,17 @@ namespace Oficina.Infra.Data.Postgres.Migrations
                     b.Property<DateTimeOffset>("DataUltimaModificacao")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ObservacaoPrazo")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("OrdemServicoId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PrazoEstimadoChegada")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("PrazoInformadoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -341,6 +350,48 @@ namespace Oficina.Infra.Data.Postgres.Migrations
                     b.HasIndex("OrdemServicoId");
 
                     b.ToTable("ordens_servico_itens", "oficina");
+                });
+
+            modelBuilder.Entity("Oficina.Domain.Entities.SolicitacaoPecaOrdem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("DataCriacao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DataExclusao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("DataUltimaModificacao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ItemCatalogoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrdemServicoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PrazoEstimadoChegada")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("QuantidadeNecessaria")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QuantidadeRecebida")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemCatalogoId", "Status");
+
+                    b.HasIndex("OrdemServicoId", "Status");
+
+                    b.ToTable("solicitacoes_pecas_ordens", "oficina");
                 });
 
             modelBuilder.Entity("Oficina.Domain.Entities.Token", b =>
@@ -571,6 +622,25 @@ namespace Oficina.Infra.Data.Postgres.Migrations
                     b.Navigation("ItemCatalogo");
                 });
 
+            modelBuilder.Entity("Oficina.Domain.Entities.SolicitacaoPecaOrdem", b =>
+                {
+                    b.HasOne("Oficina.Domain.Entities.ItemCatalogo", "ItemCatalogo")
+                        .WithMany()
+                        .HasForeignKey("ItemCatalogoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Oficina.Domain.Entities.OrdemServico", "OrdemServico")
+                        .WithMany("SolicitacoesPecas")
+                        .HasForeignKey("OrdemServicoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ItemCatalogo");
+
+                    b.Navigation("OrdemServico");
+                });
+
             modelBuilder.Entity("Oficina.Domain.Entities.Token", b =>
                 {
                     b.HasOne("Oficina.Domain.Entities.Usuario", null)
@@ -608,6 +678,8 @@ namespace Oficina.Infra.Data.Postgres.Migrations
                     b.Navigation("Itens");
 
                     b.Navigation("Orcamento");
+
+                    b.Navigation("SolicitacoesPecas");
                 });
 
             modelBuilder.Entity("Oficina.Domain.Entities.Usuario", b =>

@@ -1,12 +1,15 @@
 using Oficina.Application.Requests.ItemCatalogo;
 using Oficina.Domain.Dtos;
 using Oficina.Domain.Interfaces.Services;
+using Oficina.Application.UseCases;
 
 namespace Oficina.Application.Controllers;
 
 [ApiController, Route("api/itens-catalogo")]
 [Authorize(Roles = "Admin,Atendente")]
-public sealed class ItemCatalogoController(IItemCatalogoService service) : ApiControllerBase
+public sealed class ItemCatalogoController(
+    IItemCatalogoService service,
+    IRegistrarEntradaEstoqueUseCase? registrarEntradaUseCase = null) : ApiControllerBase
 {
     [HttpGet]
     public Task<IActionResult> Listar(
@@ -44,7 +47,14 @@ public sealed class ItemCatalogoController(IItemCatalogoService service) : ApiCo
         [FromRoute] Guid id,
         [FromBody] AdicionarEstoqueRequest request,
         CancellationToken ct)
-        => ExecutarAsync(async () => Ok(await service.AdicionarEstoqueAsync(id, request.Quantidade, ct)));
+        => ExecutarAsync(async () =>
+        {
+            if (registrarEntradaUseCase is null)
+                return Ok(await service.AdicionarEstoqueAsync(id, request.Quantidade, ct));
+
+            await registrarEntradaUseCase.ExecutarAsync(id, request.Quantidade, ct);
+            return Ok(id);
+        });
 
     [HttpDelete("{id:guid}")]
     public Task<IActionResult> Excluir([FromRoute] Guid id, CancellationToken ct) 

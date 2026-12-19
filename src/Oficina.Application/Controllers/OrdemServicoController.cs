@@ -16,7 +16,8 @@ public sealed class OrdemServicoController(
     IConfiguration? configuration = null,
     ICriarOrdemComOrcamentoUseCase? criarOrdemUseCase = null,
     IAtualizarStatusOrdemUseCase? atualizarStatusUseCase = null,
-    IDecidirOrcamentoUseCase? decidirOrcamentoUseCase = null) : ApiControllerBase
+    IDecidirOrcamentoUseCase? decidirOrcamentoUseCase = null,
+    IInformarPrazoPecasUseCase? informarPrazoPecasUseCase = null) : ApiControllerBase
 {
     [HttpGet]
     [Authorize(Roles = "Admin,Atendente")]
@@ -95,8 +96,18 @@ public sealed class OrdemServicoController(
         => ExecutarAsync(async () =>
         {
             await (decidirOrcamentoUseCase ?? throw new InvalidOperationException("Caso de uso de orçamento não configurado."))
-                .ExecutarAsync(id, UsuarioId(), request.Decisao, ct);
+                .ExecutarAsync(id, UsuarioId(), request.Decisao, request.AceitaEspera, ct);
             return Ok();
+        });
+
+    [HttpPost("{id:guid}/orcamento/prazo")]
+    [Authorize(Roles = "Admin,Atendente")]
+    public Task<IActionResult> InformarPrazoPecas(Guid id, InformarPrazoPecasRequest request, CancellationToken ct)
+        => ExecutarAsync(async () =>
+        {
+            await (informarPrazoPecasUseCase ?? throw new InvalidOperationException("Caso de uso de prazo não configurado."))
+                .ExecutarAsync(id, request.PrazoEstimadoChegada, request.Observacao, ct);
+            return NoContent();
         });
 
     [HttpPost("{id:guid}/orcamento/notificacao")]
@@ -105,7 +116,7 @@ public sealed class OrdemServicoController(
     {
         if (!ChaveWebhookValida()) return Unauthorized();
         await (decidirOrcamentoUseCase ?? throw new InvalidOperationException("Caso de uso de orçamento não configurado."))
-            .ExecutarNotificacaoExternaAsync(id, request.Decisao, ct);
+            .ExecutarNotificacaoExternaAsync(id, request.Decisao, request.AceitaEspera, ct);
         return Ok();
     }
 

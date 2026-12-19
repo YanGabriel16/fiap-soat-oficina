@@ -13,5 +13,6 @@ public sealed class OficinaDbContext(DbContextOptions<OficinaDbContext> options)
     public DbSet<OrdemServicoItem> OrdemServicoItens => Set<OrdemServicoItem>();
     public DbSet<HistoricoOrdemServico> HistoricosOrdensServico => Set<HistoricoOrdemServico>();
     public DbSet<HistoricoItemCatalogo> HistoricosItensCatalogo => Set<HistoricoItemCatalogo>();
+    public DbSet<SolicitacaoPecaOrdem> SolicitacoesPecasOrdens => Set<SolicitacaoPecaOrdem>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyConfigurationsFromAssembly(typeof(OficinaDbContext).Assembly);
 }

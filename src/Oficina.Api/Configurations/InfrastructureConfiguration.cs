@@ -19,6 +19,7 @@ public static class InfrastructureConfiguration
         services.AddScoped<IOrcamentoRepository, OrcamentoRepository>();
         services.AddScoped<IRelatorioRepository, RelatorioRepository>();
         services.AddScoped<IHistoricoItemCatalogoRepository, HistoricoItemCatalogoRepository>();
+        services.AddScoped<ISolicitacaoPecaOrdemRepository, SolicitacaoPecaOrdemRepository>();
 
         return services;
     }

@@ -167,7 +167,7 @@ public sealed class OrdemServicoControllerTests
         var resultado = await controller.DecidirOrcamento(Id, new DecidirOrcamentoRequest(StatusOrcamento.Recusado), CancellationToken.None);
 
         Assert.That(resultado, Is.TypeOf<OkResult>());
-        useCase.Verify(x => x.ExecutarAsync(Id, usuarioId, StatusOrcamento.Recusado, It.IsAny<CancellationToken>()), Times.Once);
+        useCase.Verify(x => x.ExecutarAsync(Id, usuarioId, StatusOrcamento.Recusado, false, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static ControllerContext ContextoAutenticado(Guid? usuarioId = null, string role = "Cliente")

@@ -92,6 +92,9 @@ Melhorias implementadas na Fase 2:
 - ✅ `ErroResponse` pertence à camada Application, não ao núcleo de domínio.
 - ✅ Exceções específicas representam estoque insuficiente, orçamento inexistente e ordem inexistente.
 - ✅ Transações críticas fazem rollback quando uma regra de domínio ou persistência falha.
+- ✅ Aprovação sem espera exige todas as peças disponíveis.
+- ✅ Aprovação com espera exige prazo informado pelo atendente, reserva peças disponíveis e cria solicitações das faltantes.
+- ✅ Entradas de estoque atendem solicitações pendentes e podem retornar a OS automaticamente para `EmExecucao`.
 
 O monólito continua modular em camadas, com dependências voltadas para dentro da solução. Infraestrutura não é referenciada pela camada Application.
 
