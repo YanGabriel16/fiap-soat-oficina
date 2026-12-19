@@ -1,4 +1,5 @@
 using Oficina.Domain.Entities;
+using Oficina.Domain.Enums;
 using Oficina.Domain.Interfaces.Repositories;
 using Oficina.Infra.Data.Context;
 namespace Oficina.Infra.Data.Repositories;
@@ -13,6 +14,30 @@ public sealed class OrdemServicoRepository(OficinaDbContext db) : BaseRepository
         => from ordem in query
            orderby ordem.DataCriacao descending
            select ordem;
+
+    public async Task<(IReadOnlyList<OrdemServico> Itens, int Total)> ListarFilaAsync(string? term, int offset, int limit, CancellationToken ct)
+    {
+        var query = from ordem in Db.OrdensServico.AsNoTracking()
+                    where ordem.DataExclusao == null
+                       && ordem.Status != StatusOrdemServico.Finalizada
+                       && ordem.Status != StatusOrdemServico.Entregue
+                       && (string.IsNullOrEmpty(term) || EF.Functions.Like(ordem.Descricao.ToLower(), $"%{term!.ToLower()}%"))
+                    select ordem;
+
+        var total = await query.CountAsync(ct);
+        var itens = await (from ordem in query
+                           orderby
+                               ordem.Status == StatusOrdemServico.EmExecucao ? 0 :
+                               ordem.Status == StatusOrdemServico.AguardandoAprovacao ? 1 :
+                               ordem.Status == StatusOrdemServico.EmDiagnostico ? 2 : 3,
+                               ordem.DataCriacao ascending
+                           select ordem)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(ct);
+
+        return (itens, total);
+    }
 
     public Task<OrdemServico?> ObterDetalhadaAsync(Guid id, CancellationToken ct) 
         => (from ordem in Db.OrdensServico

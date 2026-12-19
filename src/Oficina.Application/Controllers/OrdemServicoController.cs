@@ -3,11 +3,12 @@ using Oficina.Domain.Dtos;
 using Oficina.Domain.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using Microsoft.Extensions.Configuration;
 
 namespace Oficina.Application.Controllers;
 
 [ApiController, Route("api/ordens-servico")]
-public sealed class OrdemServicoController(IOrdemServicoService service, IOrcamentoService? orcamentoService = null, IHistoricoOrdemServicoService? historicoService = null) : ApiControllerBase
+public sealed class OrdemServicoController(IOrdemServicoService service, IOrcamentoService? orcamentoService = null, IHistoricoOrdemServicoService? historicoService = null, IConfiguration? configuration = null) : ApiControllerBase
 {
     [HttpGet]
     [Authorize(Roles = "Admin,Atendente")]
@@ -87,6 +88,25 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
             return Ok();
         });
 
+    [HttpPost("{id:guid}/orcamento/notificacao")]
+    [AllowAnonymous]
+    public async Task<IActionResult> NotificarOrcamento(Guid id, DecidirOrcamentoRequest request, CancellationToken ct)
+    {
+        if (!ChaveWebhookValida()) return Unauthorized();
+        await (orcamentoService ?? throw new InvalidOperationException()).DecidirExternamenteAsync(id, request.Decisao, ct);
+        return Ok();
+    }
+
+    [HttpPost("{id:guid}/status/notificacao")]
+    [AllowAnonymous]
+    public Task<IActionResult> NotificarStatus(Guid id, AtualizarStatusOrdemRequest request, CancellationToken ct)
+        => ExecutarAsync(async () =>
+        {
+            if (!ChaveWebhookValida()) return Unauthorized();
+            await service.AtualizarStatusAsync(id, request.Status, Guid.Empty, request.Observacao ?? "Atualização recebida por webhook.", ct);
+            return Ok();
+        });
+
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Admin,Atendente")]
     public Task<IActionResult> Atualizar(
@@ -99,6 +119,14 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
     [Authorize(Roles = "Admin,Atendente")]
     public Task<IActionResult> Excluir([FromRoute] Guid id, CancellationToken ct)
         => ExecutarAsync(async () => await service.ExcluirAsync(id, ct) ? NoContent() : NotFound());
+
+    private bool ChaveWebhookValida()
+    {
+        var configurada = configuration?["Integracoes:WebhookApiKey"];
+        if (string.IsNullOrWhiteSpace(configurada)) return false;
+        return Request.Headers.TryGetValue("X-Webhook-Key", out var informada)
+            && string.Equals(informada.ToString(), configurada, StringComparison.Ordinal);
+    }
 
     private Guid UsuarioId()
         => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)

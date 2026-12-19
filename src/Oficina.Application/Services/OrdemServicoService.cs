@@ -15,6 +15,13 @@ public sealed class OrdemServicoService(IOrdemServicoRepository repository, IIte
         
         return e.Id;
     }
+    public override async Task<ResultadoPaginadoDto<OrdemServicoDto>> ListarAsync(string? term, int offset, int limit, CancellationToken ct)
+    {
+        (offset, limit) = (Math.Max(0, offset), Math.Clamp(limit <= 0 ? 20 : limit, 1, 100));
+        var resultado = await Repository.ListarFilaAsync(term, offset, limit, ct);
+        return new(resultado.Itens.Select(Map).ToList(), offset, limit, resultado.Total);
+    }
+
     public async Task<Guid> AtualizarAsync(Guid id, Guid clienteId, Guid veiculoId, StatusOrdemServico status, decimal valorTotal, CancellationToken ct)
     {
         var e = await Repository.ObterPorIdAsync(id, ct) ?? throw new KeyNotFoundException("Ordem de serviço não encontrada.");

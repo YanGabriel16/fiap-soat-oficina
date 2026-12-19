@@ -30,6 +30,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=meubanco;Username=postgres;Password=123456
+      Jwt__Key: "OficinaJwtKey2026!Fase2#9mK4pR7xT2vL8sW6"
+      Integracoes__WebhookApiKey: "OficinaWebhookKey2026!Fase2#X4nR9pT7vM2sL8"
     ports:
       - "8080:8080"
 

@@ -13,7 +13,7 @@ public abstract class BaseService<TEntity, TDto, TRepository>(TRepository reposi
 
     protected abstract TDto Map(TEntity entidade);
 
-    public async Task<ResultadoPaginadoDto<TDto>> ListarAsync(string? term, int offset, int limit, CancellationToken ct)
+    public virtual async Task<ResultadoPaginadoDto<TDto>> ListarAsync(string? term, int offset, int limit, CancellationToken ct)
     {
         (offset, limit) = Normalizar(offset, limit);
         var resultado = await Repository.ListarAsync(term, offset, limit, ct);

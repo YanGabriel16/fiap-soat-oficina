@@ -1,4 +1,4 @@
-# Oficina API — Tech Challenge Fase 1
+# Oficina API — Tech Challenge Fase 1 e Fase 2
 
 API REST para gestão do atendimento de uma oficina mecânica, cobrindo clientes, veículos, catálogo de serviços e peças, ordens de serviço, orçamentos, estoque, histórico e relatórios operacionais.
 
@@ -223,4 +223,125 @@ A documentação de arquitetura, camadas, entidades, fluxo e decisões relaciona
 
 ```text
 Link do vídeo: https://...
+```
+
+## Evolução da Fase 2
+
+A Fase 2 preserva o monólito em camadas e acrescenta uma fila operacional, integrações externas e infraestrutura de entrega.
+
+### Fila de ordens de serviço
+
+`GET /api/ordens-servico` agora:
+
+- exclui ordens `Finalizada` e `Entregue`;
+- prioriza `EmExecucao > AguardandoAprovacao > EmDiagnostico > Recebida`;
+- dentro de cada prioridade, lista as ordens mais antigas primeiro.
+
+### Notificações externas
+
+Os endpoints abaixo são protegidos pelo header `X-Webhook-Key` e pela configuração `Integracoes:WebhookApiKey`:
+
+```text
+POST /api/ordens-servico/{id}/orcamento/notificacao
+POST /api/ordens-servico/{id}/status/notificacao
+```
+
+Exemplo de decisão de orçamento:
+
+```http
+POST /api/ordens-servico/{id}/orcamento/notificacao
+X-Webhook-Key: {webhook-key}
+Content-Type: application/json
+
+{
+  "decisao": 1
+}
+```
+
+Valores de `StatusOrcamento`: `Pendente = 0`, `Aprovado = 1`, `Recusado = 2`. O endpoint de status aceita o mesmo formato de `AtualizarStatusOrdemRequest`.
+
+### Docker Compose
+
+```powershell
+docker compose up -d --build
+docker compose ps
+docker compose logs -f api
+```
+
+A imagem usa .NET 10 e a API permanece disponível em `http://localhost:8080`. JWT e webhook podem ser definidos no terminal:
+
+```powershell
+$env:JWT_KEY="OficinaJwtKey2026!Fase2#9mK4pR7xT2vL8sW6"
+$env:WEBHOOK_API_KEY="OficinaWebhookKey2026!Fase2#X4nR9pT7vM2sL8"
+
+docker compose up -d --build
+```
+
+### Kubernetes
+
+Os manifestos ficam em `k8s/`:
+
+- `namespace.yaml`, `configmap.yaml` e `secret.yaml`;
+- `postgres.yaml` para banco local no cluster;
+- `deployment.yaml` e `service.yaml`;
+- `hpa.yaml` para escala por CPU e memória;
+- `kustomization.yaml` para instalação agrupada.
+
+Deploy local ou em cluster existente:
+
+```powershell
+kubectl apply -k k8s
+kubectl get pods,svc,hpa -n oficina
+```
+
+Substitua o Secret real antes do deploy e use a imagem publicada no GitHub Container Registry. O HPA mantém entre 2 e 10 réplicas com metas de 70% de CPU e 75% de memória.
+
+### Terraform
+
+Os scripts em `infra/` provisionam no Azure:
+
+- Resource Group;
+- AKS;
+- PostgreSQL Flexible Server 16;
+- banco `oficina` e firewall básico.
+
+Consulte [infra/README.md](./infra/README.md) para comandos e outputs.
+
+### CI/CD
+
+O workflow `.github/workflows/ci-cd.yaml` executa build, testes, publicação da imagem GHCR e deploy no AKS em pushes para `main`.
+
+Configure os Secrets do repositório:
+
+- `AZURE_CREDENTIALS`;
+- `AKS_CLUSTER_NAME`;
+- `AKS_RESOURCE_GROUP`;
+- `POSTGRES_PASSWORD`;
+- `DB_CONNECTION_STRING`;
+- `JWT_KEY`;
+- `WEBHOOK_API_KEY`.
+
+### Arquitetura da entrega
+
+```text
+Cliente / sistema externo
+        |
+        v
+LoadBalancer Kubernetes
+        |
+        v
+Oficina API (2+ pods)
+        |
+        +--> PostgreSQL (manifest local ou Azure Flexible Server)
+
+GitHub Actions
+  -> restore/build/test
+  -> build/push GHCR
+  -> kubectl apply
+  -> rollout status
+
+Terraform
+  -> Resource Group
+  -> AKS
+  -> PostgreSQL Flexible Server
 ```

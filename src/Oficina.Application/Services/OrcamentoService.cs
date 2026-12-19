@@ -18,6 +18,9 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
         return Map(orcamento);
     }
 
+    public Task DecidirExternamenteAsync(Guid ordemServicoId, StatusOrcamento decisao, CancellationToken ct)
+        => AplicarDecisaoAsync(ordemServicoId, decisao, Guid.Empty, ct);
+
     public async Task DecidirAsync(Guid ordemServicoId, Guid usuarioId, StatusOrcamento decisao, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -49,6 +52,32 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
         
         db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(ordem.Id, StatusOrdemServico.AguardandoAprovacao, novoStatus, $"Orçamento {decisao}.", usuarioId, TipoHistoricoOrdem.Orcamento));
         
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task AplicarDecisaoAsync(Guid ordemServicoId, StatusOrcamento decisao, Guid usuarioId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Orçamento não encontrado.");
+        orcamento.Decidir(decisao);
+
+        if (decisao == StatusOrcamento.Recusado)
+        {
+            foreach (var item in orcamento.Itens)
+            {
+                var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
+                    ?? throw new KeyNotFoundException("Item de catálogo não encontrado para reposição de estoque.");
+                itemCatalogo.AdicionarEstoque(item.Quantidade);
+                db.HistoricosItensCatalogo.Add(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueAdicionado));
+            }
+        }
+
+        var ordem = await ordemRepository.ObterPorIdAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Ordem não encontrada.");
+        var novoStatus = decisao == StatusOrcamento.Aprovado ? StatusOrdemServico.EmExecucao : StatusOrdemServico.Recebida;
+        if (ordem.Status == StatusOrdemServico.AguardandoAprovacao) ordem.AlterarStatus(novoStatus);
+        db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(ordem.Id, StatusOrdemServico.AguardandoAprovacao, novoStatus, $"Decisão externa: orçamento {decisao}.", usuarioId, TipoHistoricoOrdem.Orcamento));
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }

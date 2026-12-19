@@ -1,0 +1,64 @@
+name: CI/CD Oficina
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore Oficina.sln
+      - run: dotnet build Oficina.sln --configuration Release --no-restore
+      - run: dotnet test Oficina.sln --configuration Release --no-build
+
+  docker-push:
+    needs: build-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/oficina-api:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/oficina-api:latest
+
+  deploy:
+    needs: docker-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - uses: azure/aks-set-context@v4
+        with:
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - run: kubectl apply -f k8s/namespace.yaml
+      - run: kubectl apply -f k8s/configmap.yaml
+      - run: kubectl apply -f k8s/postgres.yaml
+      - run: kubectl create secret generic postgres-secrets -n oficina --from-literal=password='${{ secrets.POSTGRES_PASSWORD }}' --dry-run=client -o yaml | kubectl apply -f -
+      - run: kubectl create secret generic oficina-secrets -n oficina --from-literal=ConnectionStrings__DefaultConnection='${{ secrets.DB_CONNECTION_STRING }}' --from-literal=Jwt__Key='${{ secrets.JWT_KEY }}' --from-literal=Integracoes__WebhookApiKey='${{ secrets.WEBHOOK_API_KEY }}' --dry-run=client -o yaml | kubectl apply -f -
+      - run: kubectl apply -f k8s/deployment.yaml
+      - run: kubectl apply -f k8s/service.yaml
+      - run: kubectl apply -f k8s/hpa.yaml
+      - run: kubectl set image deployment/oficina-api api=ghcr.io/${{ github.repository_owner }}/oficina-api:${{ github.sha }} -n oficina
+      - run: kubectl rollout status deployment/oficina-api -n oficina --timeout=5m
