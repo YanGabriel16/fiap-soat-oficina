@@ -44,14 +44,20 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
         var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct) ?? throw new OrcamentoNaoEncontradoException();
         orcamento.Decidir(decisao);
 
-        if (decisao == StatusOrcamento.Recusado)
+        foreach (var item in orcamento.Itens)
         {
-            foreach (var item in orcamento.Itens)
+            var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
+                ?? throw new KeyNotFoundException("Item de catálogo não encontrado para movimentação de estoque.");
+
+            if (decisao == StatusOrcamento.Aprovado)
             {
-                var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
-                    ?? throw new KeyNotFoundException("Item de catálogo não encontrado para reposição de estoque.");
-                itemCatalogo.AdicionarEstoque(item.Quantidade);
-                await unitOfWork.AddAsync(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueAdicionado), ct);
+                itemCatalogo.ReservarEstoque(item.Quantidade);
+                await unitOfWork.AddAsync(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueReservado), ct);
+            }
+            else if (itemCatalogo.QuantidadeReservada >= item.Quantidade)
+            {
+                itemCatalogo.LiberarReserva(item.Quantidade);
+                await unitOfWork.AddAsync(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.ReservaCancelada), ct);
             }
         }
 

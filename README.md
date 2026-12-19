@@ -230,6 +230,7 @@ A aplicação segue a composição de Clean Architecture para o monólito:
 - ✅ `EfUnitOfWork` e os repositórios EF Core ficam em `Oficina.Infra.Data`.
 - ✅ A composição de repositórios e Unit of Work ocorre na API.
 - ✅ Exceções específicas do domínio são convertidas pelo tratamento global em Problem Details.
+- ✅ Estoque evoluiu para reserva na aprovação e baixa definitiva na finalização: `QuantidadeEstoque - QuantidadeReservada` representa disponibilidade.
 - 🔄 Services legados permanecem temporariamente para consultas e fluxos ainda não migrados.
 
 Estrutura de dependências atual:
@@ -286,6 +287,33 @@ Content-Type: application/json
 ```
 
 Valores de `StatusOrcamento`: `Pendente = 0`, `Aprovado = 1`, `Recusado = 2`. O endpoint de status aceita o mesmo formato de `AtualizarStatusOrdemRequest`.
+
+### Fluxo de estoque aprovado ✅
+
+O estoque agora segue os estados da OS sem bloquear peças antes da autorização:
+
+```text
+Criação da OS
+  -> verifica disponibilidade
+  -> não altera QuantidadeEstoque
+
+Aprovação do orçamento
+  -> aumenta QuantidadeReservada
+  -> mantém QuantidadeEstoque físico
+
+Recusa do orçamento
+  -> libera a reserva
+
+Execução
+  -> utiliza as peças reservadas
+
+Finalização
+  -> confirma a reserva
+  -> reduz QuantidadeEstoque
+  -> zera QuantidadeReservada do item
+```
+
+A API retorna `QuantidadeEstoque`, `QuantidadeReservada` e `QuantidadeDisponivel` no catálogo e nos relatórios de estoque.
 
 ### Docker Compose ✅
 

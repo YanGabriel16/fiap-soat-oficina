@@ -44,4 +44,6 @@ public sealed record RelatorioEstoqueDto(
     string Nome,
     TipoItemCatalogo Tipo,
     int QuantidadeEstoque,
+    int QuantidadeReservada,
+    int QuantidadeDisponivel,
     decimal Preco);

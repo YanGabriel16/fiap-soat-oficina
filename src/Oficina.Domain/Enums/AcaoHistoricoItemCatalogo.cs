@@ -6,5 +6,8 @@ public enum AcaoHistoricoItemCatalogo
     Atualizado = 2,
     EstoqueAdicionado = 3,
     EstoqueRemovido = 4,
-    Excluido = 5
+    Excluido = 5,
+    EstoqueReservado = 6,
+    ReservaCancelada = 7,
+    ReservaConfirmada = 8
 }

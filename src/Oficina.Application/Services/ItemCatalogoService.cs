@@ -70,5 +70,5 @@ public sealed class ItemCatalogoService(IItemCatalogoRepository repository, IHis
         => historicoRepository.AdicionarAsync(new HistoricoItemCatalogo(item, acao), ct);
 
     protected override ItemCatalogoDto Map(ItemCatalogo e)
-        => new(e.Id, e.Nome, e.Preco, e.Tipo, e.QuantidadeEstoque, e.DataCriacao, e.DataUltimaModificacao);
+        => new(e.Id, e.Nome, e.Preco, e.Tipo, e.QuantidadeEstoque, e.QuantidadeReservada, e.QuantidadeDisponivel, e.DataCriacao, e.DataUltimaModificacao);
 }

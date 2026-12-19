@@ -67,11 +67,8 @@ public sealed class OrdemServicoService(IOrdemServicoRepository repository, IIte
         {
             var catalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct) ?? throw new KeyNotFoundException("Item de catálogo não encontrado.");
             
-            if (item.Quantidade > catalogo.QuantidadeEstoque) 
+            if (item.Quantidade > catalogo.QuantidadeDisponivel) 
                 throw new EstoqueInsuficienteException();
-            
-            catalogo.RemoverEstoque(item.Quantidade);
-            await unitOfWork.AddAsync(new HistoricoItemCatalogo(catalogo, AcaoHistoricoItemCatalogo.EstoqueRemovido), ct);
             ordem.Itens.Add(new OrdemServicoItem(ordem.Id, catalogo.Id, item.Quantidade, catalogo.Preco)); total += item.Quantidade * catalogo.Preco;
         }
         

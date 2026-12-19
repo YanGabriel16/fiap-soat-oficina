@@ -168,6 +168,9 @@ namespace Oficina.Infra.Data.Postgres.Migrations
                     b.Property<int>("QuantidadeEstoque")
                         .HasColumnType("integer");
 
+                    b.Property<int>("QuantidadeReservada")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");
 

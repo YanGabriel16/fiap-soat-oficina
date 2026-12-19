@@ -13,6 +13,7 @@ public interface IAtualizarStatusOrdemUseCase : IUseCase
 
 public sealed class AtualizarStatusOrdemUseCase(
     IOrdemServicoRepository ordemRepository,
+    IItemCatalogoRepository itemRepository,
     IUnitOfWork unitOfWork) : IAtualizarStatusOrdemUseCase
 {
     public async Task ExecutarAsync(Guid ordemId, StatusOrdemServico novoStatus, Guid usuarioId, string? observacao, CancellationToken ct)
@@ -26,6 +27,22 @@ public sealed class AtualizarStatusOrdemUseCase(
             var anterior = ordem.Status;
 
             ordem.AlterarStatus(novoStatus);
+
+            if (novoStatus == StatusOrdemServico.Finalizada)
+            {
+                foreach (var item in ordem.Itens)
+                {
+                    var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
+                        ?? throw new KeyNotFoundException("Item de catálogo não encontrado para baixa de estoque.");
+
+                    if (itemCatalogo.QuantidadeReservada >= item.Quantidade)
+                    {
+                        itemCatalogo.ConfirmarReserva(item.Quantidade);
+                        await unitOfWork.AddAsync(
+                            new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.ReservaConfirmada), ct);
+                    }
+                }
+            }
 
             await unitOfWork.AddAsync(
                 new HistoricoOrdemServico(

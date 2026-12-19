@@ -11,5 +11,6 @@ public sealed class ItemCatalogoMap : EntidadeBaseMap<ItemCatalogo>
         b.Property(x => x.Preco).HasPrecision(18, 2).IsRequired();
         b.Property(x => x.Tipo).HasConversion<int>().IsRequired();
         b.Property(x => x.QuantidadeEstoque).IsRequired();
+        b.Property(x => x.QuantidadeReservada).IsRequired();
     }
 }

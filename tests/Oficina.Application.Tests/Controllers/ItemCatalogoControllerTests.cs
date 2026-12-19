@@ -3,7 +3,7 @@ namespace Oficina.Application.Tests.Controllers;
 public sealed class ItemCatalogoControllerTests
 {
     private static readonly Guid Id = Guid.NewGuid();
-    private static ItemCatalogoDto Item => new(Id, "Troca de óleo", 100m, TipoItemCatalogo.Servico, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+    private static ItemCatalogoDto Item => new(Id, "Troca de óleo", 100m, TipoItemCatalogo.Servico, 1, 0, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
     [Test]
     public async Task Listar_DeveRetornarOk()

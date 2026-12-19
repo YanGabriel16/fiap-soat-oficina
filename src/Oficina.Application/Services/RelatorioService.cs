@@ -70,7 +70,14 @@ public sealed class RelatorioService(IRelatorioRepository repository) : IRelator
         if (limite < 0) throw new ArgumentException("O limite do relatório de estoque não pode ser negativo.");
 
         var itens = await repository.ListarEstoqueAsync(limite, ct);
-        return itens.Select(x => new RelatorioEstoqueDto(x.Id, x.Nome, x.Tipo, x.QuantidadeEstoque, x.Preco)).ToList();
+        return itens.Select(x => new RelatorioEstoqueDto(
+            x.Id,
+            x.Nome,
+            x.Tipo,
+            x.QuantidadeEstoque,
+            x.QuantidadeReservada,
+            x.QuantidadeDisponivel,
+            x.Preco)).ToList();
     }
 
     private static decimal? CalcularHoras(DateTimeOffset inicio, DateTimeOffset? fim)
