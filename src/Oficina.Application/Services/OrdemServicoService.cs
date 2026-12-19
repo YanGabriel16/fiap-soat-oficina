@@ -1,11 +1,13 @@
 using Oficina.Domain.Dtos;
+using Oficina.Domain.Common;
 using Oficina.Domain.Entities;
 using Oficina.Domain.Enums;
 using Oficina.Domain.Interfaces.Repositories;
 using Oficina.Domain.Interfaces.Services;
+using Oficina.Application.Abstractions;
 namespace Oficina.Application.Services;
 
-public sealed class OrdemServicoService(IOrdemServicoRepository repository, IItemCatalogoRepository itemRepository, IClienteRepository clienteRepository, Oficina.Infra.Data.Context.OficinaDbContext db) : BaseService<OrdemServico, OrdemServicoDto, IOrdemServicoRepository>(repository), IOrdemServicoService
+public sealed class OrdemServicoService(IOrdemServicoRepository repository, IItemCatalogoRepository itemRepository, IClienteRepository clienteRepository, IUnitOfWork unitOfWork) : BaseService<OrdemServico, OrdemServicoDto, IOrdemServicoRepository>(repository), IOrdemServicoService
 {
     public async Task<Guid> CriarAsync(Guid clienteId, Guid veiculoId, CancellationToken ct)
     {
@@ -53,8 +55,10 @@ public sealed class OrdemServicoService(IOrdemServicoRepository repository, IIte
 
     public async Task<Guid> CriarComOrcamentoAsync(Guid clienteId, Guid veiculoId, Guid atendenteId, string descricao, IReadOnlyList<(Guid ItemCatalogoId, int Quantidade)> itens, decimal valorMaoDeObra, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        
+        await unitOfWork.BeginTransactionAsync(ct);
+
+        try
+        {
         var ordem = new OrdemServico(clienteId, veiculoId, atendenteId, descricao);
         
         decimal total = valorMaoDeObra;
@@ -64,38 +68,51 @@ public sealed class OrdemServicoService(IOrdemServicoRepository repository, IIte
             var catalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct) ?? throw new KeyNotFoundException("Item de catálogo não encontrado.");
             
             if (item.Quantidade > catalogo.QuantidadeEstoque) 
-                throw new ArgumentException("Estoque insuficiente.");
+                throw new EstoqueInsuficienteException();
             
             catalogo.RemoverEstoque(item.Quantidade);
-            db.HistoricosItensCatalogo.Add(new HistoricoItemCatalogo(catalogo, AcaoHistoricoItemCatalogo.EstoqueRemovido));
+            await unitOfWork.AddAsync(new HistoricoItemCatalogo(catalogo, AcaoHistoricoItemCatalogo.EstoqueRemovido), ct);
             ordem.Itens.Add(new OrdemServicoItem(ordem.Id, catalogo.Id, item.Quantidade, catalogo.Preco)); total += item.Quantidade * catalogo.Preco;
         }
         
         ordem.DefinirOrcamento(valorMaoDeObra, total);
-        db.OrdensServico.Add(ordem);
+        await unitOfWork.AddAsync(ordem, ct);
         
         var orcamento = new Orcamento(ordem.Id, clienteId, valorMaoDeObra);
         
         foreach (var item in ordem.Itens) 
             
             orcamento.AdicionarItem(item.ItemCatalogoId, item.Quantidade, item.ValorUnitario);
-        db.Orcamentos.Add(orcamento);
-        db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(ordem.Id, null, ordem.Status, "Ordem criada.", atendenteId));
+        await unitOfWork.AddAsync(orcamento, ct);
+        await unitOfWork.AddAsync(new HistoricoOrdemServico(ordem.Id, null, ordem.Status, "Ordem criada.", atendenteId), ct);
         
-        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return ordem.Id;
+        await unitOfWork.CommitAsync(ct); return ordem.Id;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(ct);
+            throw;
+        }
     }
 
     public async Task AtualizarStatusAsync(Guid id, StatusOrdemServico novoStatus, Guid usuarioId, string? observacao, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        
-        var ordem = await Repository.ObterDetalhadaAsync(id, ct) ?? throw new KeyNotFoundException("Ordem de serviço não encontrada.");
+        await unitOfWork.BeginTransactionAsync(ct);
+
+        try
+        {
+        var ordem = await Repository.ObterDetalhadaAsync(id, ct) ?? throw new OrdemNaoEncontradaException();
         var anterior = ordem.Status; ordem.AlterarStatus(novoStatus);
         
-        db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(id, anterior, novoStatus, observacao, usuarioId));
+        await unitOfWork.AddAsync(new HistoricoOrdemServico(id, anterior, novoStatus, observacao, usuarioId), ct);
         
-        await db.SaveChangesAsync(ct); 
-        await transaction.CommitAsync(ct);
+        await unitOfWork.CommitAsync(ct);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(ct);
+            throw;
+        }
     }
 
     public async Task<ResultadoPaginadoDto<OrdemServicoDto>> ListarDoClienteAsync(Guid usuarioId, int offset, int limit, CancellationToken ct)

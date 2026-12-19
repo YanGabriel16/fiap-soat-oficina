@@ -218,6 +218,33 @@ context/
 
 A documentação de arquitetura, camadas, entidades, fluxo e decisões relacionadas ao domínio está em [docs/ddd/README.md](./docs/ddd/README.md), com a arquitetura geral em [context/arquitetura.md](./context/arquitetura.md).
 
+## Melhorias arquiteturais — Fase 2 ✅
+
+A aplicação segue a composição de Clean Architecture para o monólito:
+
+- ✅ Controllers recebem requests HTTP e encaminham casos de uso.
+- ✅ Casos de uso em `Oficina.Application/UseCases` representam criação de OS, alteração de status e decisão de orçamento.
+- ✅ Os use cases críticos dependem diretamente de repositórios e `IUnitOfWork`, sem chamar services.
+- ✅ Use cases são registrados automaticamente por convenção de `IUseCase`.
+- ✅ `IUnitOfWork` controla transações, persistência e rollback.
+- ✅ `EfUnitOfWork` e os repositórios EF Core ficam em `Oficina.Infra.Data`.
+- ✅ A composição de repositórios e Unit of Work ocorre na API.
+- ✅ Exceções específicas do domínio são convertidas pelo tratamento global em Problem Details.
+- 🔄 Services legados permanecem temporariamente para consultas e fluxos ainda não migrados.
+
+Estrutura de dependências atual:
+
+```text
+Oficina.Api
+  -> Oficina.Application
+  -> Oficina.Infra.Data
+  -> Oficina.Infra.Data.Postgres
+
+Oficina.Application -> Oficina.Domain
+Oficina.Infra.Data -> Oficina.Domain + Oficina.Application
+Oficina.Infra.Data.Postgres -> Oficina.Infra.Data
+```
+
 ## Vídeo da entrega
 
 
@@ -225,11 +252,11 @@ A documentação de arquitetura, camadas, entidades, fluxo e decisões relaciona
 Link do vídeo: https://...
 ```
 
-## Evolução da Fase 2
+## Evolução da Fase 2 ✅
 
 A Fase 2 preserva o monólito em camadas e acrescenta uma fila operacional, integrações externas e infraestrutura de entrega.
 
-### Fila de ordens de serviço
+### Fila de ordens de serviço ✅
 
 `GET /api/ordens-servico` agora:
 
@@ -237,7 +264,7 @@ A Fase 2 preserva o monólito em camadas e acrescenta uma fila operacional, inte
 - prioriza `EmExecucao > AguardandoAprovacao > EmDiagnostico > Recebida`;
 - dentro de cada prioridade, lista as ordens mais antigas primeiro.
 
-### Notificações externas
+### Notificações externas ✅
 
 Os endpoints abaixo são protegidos pelo header `X-Webhook-Key` e pela configuração `Integracoes:WebhookApiKey`:
 
@@ -260,7 +287,7 @@ Content-Type: application/json
 
 Valores de `StatusOrcamento`: `Pendente = 0`, `Aprovado = 1`, `Recusado = 2`. O endpoint de status aceita o mesmo formato de `AtualizarStatusOrdemRequest`.
 
-### Docker Compose
+### Docker Compose ✅
 
 ```powershell
 docker compose up -d --build
@@ -277,7 +304,7 @@ $env:WEBHOOK_API_KEY="OficinaWebhookKey2026!Fase2#X4nR9pT7vM2sL8"
 docker compose up -d --build
 ```
 
-### Kubernetes
+### Kubernetes ✅
 
 Os manifestos ficam em `k8s/`:
 
@@ -296,7 +323,7 @@ kubectl get pods,svc,hpa -n oficina
 
 Substitua o Secret real antes do deploy e use a imagem publicada no GitHub Container Registry. O HPA mantém entre 2 e 10 réplicas com metas de 70% de CPU e 75% de memória.
 
-### Terraform
+### Terraform ✅
 
 Os scripts em `infra/` provisionam no Azure:
 
@@ -307,7 +334,7 @@ Os scripts em `infra/` provisionam no Azure:
 
 Consulte [infra/README.md](./infra/README.md) para comandos e outputs.
 
-### CI/CD
+### CI/CD ✅
 
 O workflow `.github/workflows/ci-cd.yaml` executa build, testes, publicação da imagem GHCR e deploy no AKS em pushes para `main`.
 
@@ -321,7 +348,7 @@ Configure os Secrets do repositório:
 - `JWT_KEY`;
 - `WEBHOOK_API_KEY`.
 
-### Arquitetura da entrega
+### Arquitetura da entrega ✅
 
 ```text
 Cliente / sistema externo

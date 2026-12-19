@@ -1,3 +1,3 @@
 namespace Oficina.Domain.Common;
 
-public sealed class ConflitoException(string message) : Exception(message);
+public class ConflitoException(string message) : Exception(message);

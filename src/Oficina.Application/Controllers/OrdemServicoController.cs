@@ -4,11 +4,19 @@ using Oficina.Domain.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
+using Oficina.Application.UseCases;
 
 namespace Oficina.Application.Controllers;
 
 [ApiController, Route("api/ordens-servico")]
-public sealed class OrdemServicoController(IOrdemServicoService service, IOrcamentoService? orcamentoService = null, IHistoricoOrdemServicoService? historicoService = null, IConfiguration? configuration = null) : ApiControllerBase
+public sealed class OrdemServicoController(
+    IOrdemServicoService service,
+    IOrcamentoService? orcamentoService = null,
+    IHistoricoOrdemServicoService? historicoService = null,
+    IConfiguration? configuration = null,
+    ICriarOrdemComOrcamentoUseCase? criarOrdemUseCase = null,
+    IAtualizarStatusOrdemUseCase? atualizarStatusUseCase = null,
+    IDecidirOrcamentoUseCase? decidirOrcamentoUseCase = null) : ApiControllerBase
 {
     [HttpGet]
     [Authorize(Roles = "Admin,Atendente")]
@@ -37,7 +45,8 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
                 return Ok(await service.CriarAsync(request.ClienteId, request.VeiculoId, ct));
 
             var atendenteId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(ClaimTypes.Sid) ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
-            var id = await service.CriarComOrcamentoAsync(request.ClienteId, request.VeiculoId, atendenteId, request.Descricao, request.Itens.Select(x => (x.ItemCatalogoId, x.Quantidade)).ToList(), request.ValorMaoDeObra, ct);
+            var id = await (criarOrdemUseCase ?? throw new InvalidOperationException("Caso de uso de criação não configurado."))
+                .ExecutarAsync(request.ClienteId, request.VeiculoId, atendenteId, request.Descricao, request.Itens.Select(x => (x.ItemCatalogoId, x.Quantidade)).ToList(), request.ValorMaoDeObra, ct);
 
             return StatusCode(StatusCodes.Status201Created, id);
         });
@@ -61,7 +70,8 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
     public Task<IActionResult> AtualizarStatus(Guid id, AtualizarStatusOrdemRequest request, CancellationToken ct)
         => ExecutarAsync(async () =>
         {
-            await service.AtualizarStatusAsync(id, request.Status, UsuarioId(), request.Observacao, ct);
+            await (atualizarStatusUseCase ?? throw new InvalidOperationException("Caso de uso de status não configurado."))
+                .ExecutarAsync(id, request.Status, UsuarioId(), request.Observacao, ct);
             return NoContent();
         });
 
@@ -84,7 +94,8 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
     public Task<IActionResult> DecidirOrcamento(Guid id, DecidirOrcamentoRequest request, CancellationToken ct)
         => ExecutarAsync(async () =>
         {
-            await (orcamentoService ?? throw new InvalidOperationException()).DecidirAsync(id, UsuarioId(), request.Decisao, ct);
+            await (decidirOrcamentoUseCase ?? throw new InvalidOperationException("Caso de uso de orçamento não configurado."))
+                .ExecutarAsync(id, UsuarioId(), request.Decisao, ct);
             return Ok();
         });
 
@@ -93,7 +104,8 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
     public async Task<IActionResult> NotificarOrcamento(Guid id, DecidirOrcamentoRequest request, CancellationToken ct)
     {
         if (!ChaveWebhookValida()) return Unauthorized();
-        await (orcamentoService ?? throw new InvalidOperationException()).DecidirExternamenteAsync(id, request.Decisao, ct);
+        await (decidirOrcamentoUseCase ?? throw new InvalidOperationException("Caso de uso de orçamento não configurado."))
+            .ExecutarNotificacaoExternaAsync(id, request.Decisao, ct);
         return Ok();
     }
 
@@ -103,7 +115,8 @@ public sealed class OrdemServicoController(IOrdemServicoService service, IOrcame
         => ExecutarAsync(async () =>
         {
             if (!ChaveWebhookValida()) return Unauthorized();
-            await service.AtualizarStatusAsync(id, request.Status, Guid.Empty, request.Observacao ?? "Atualização recebida por webhook.", ct);
+            await (atualizarStatusUseCase ?? throw new InvalidOperationException("Caso de uso de status não configurado."))
+                .ExecutarAsync(id, request.Status, Guid.Empty, request.Observacao ?? "Atualização recebida por webhook.", ct);
             return Ok();
         });
 

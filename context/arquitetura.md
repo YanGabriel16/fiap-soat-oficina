@@ -80,6 +80,21 @@ Implementa o acesso a dados:
 
 Contém o provider PostgreSQL, o assembly de migrations e o snapshot do modelo do Entity Framework Core.
 
+## Evolução da arquitetura — Fase 2 ✅
+
+Melhorias implementadas na Fase 2:
+
+- ✅ `IUnitOfWork` define início de transação, persistência e rollback sem expor EF Core aos use cases.
+- ✅ `EfUnitOfWork` implementa a porta usando `OficinaDbContext` na camada de Infra.Data.
+- ✅ Criação de OS, atualização de status e decisão de orçamento possuem use cases que dependem diretamente de repositórios e `IUnitOfWork`.
+- ✅ Repositórios e Unit of Work são registrados pela composição da API em `InfrastructureConfiguration`.
+- ✅ Use cases são registrados automaticamente por convenção de `IUseCase`.
+- ✅ `ErroResponse` pertence à camada Application, não ao núcleo de domínio.
+- ✅ Exceções específicas representam estoque insuficiente, orçamento inexistente e ordem inexistente.
+- ✅ Transações críticas fazem rollback quando uma regra de domínio ou persistência falha.
+
+O monólito continua modular em camadas, com dependências voltadas para dentro da solução. Infraestrutura não é referenciada pela camada Application.
+
 ## 3. Controllers e endpoints
 
 ### AuthController

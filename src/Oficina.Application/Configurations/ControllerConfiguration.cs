@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using Oficina.Domain.Dtos;
+using Oficina.Application.Dtos;
 using Microsoft.Extensions.DependencyInjection;
 using Oficina.Application.Controllers;
 

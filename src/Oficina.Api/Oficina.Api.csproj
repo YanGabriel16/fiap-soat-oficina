@@ -6,6 +6,7 @@
         <RootNamespace>Oficina.Api</RootNamespace>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
         <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
             <PrivateAssets>all</PrivateAssets>
@@ -14,5 +15,7 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\Oficina.Application\Oficina.Application.csproj" />
+        <ProjectReference Include="..\Oficina.Infra.Data\Oficina.Infra.Data.csproj" />
+        <ProjectReference Include="..\Oficina.Infra.Data.Postgres\Oficina.Infra.Data.Postgres.csproj" />
     </ItemGroup>
 </Project>

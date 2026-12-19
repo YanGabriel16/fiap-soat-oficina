@@ -4,10 +4,11 @@ using Oficina.Domain.Entities;
 using Oficina.Domain.Enums;
 using Oficina.Domain.Interfaces.Repositories;
 using Oficina.Domain.Interfaces.Services;
+using Oficina.Application.Abstractions;
 
 namespace Oficina.Application.Services;
 
-public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServicoRepository ordemRepository, IClienteRepository clienteRepository, IItemCatalogoRepository itemRepository, Oficina.Infra.Data.Context.OficinaDbContext db) : IOrcamentoService
+public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServicoRepository ordemRepository, IClienteRepository clienteRepository, IItemCatalogoRepository itemRepository, IUnitOfWork unitOfWork) : IOrcamentoService
 {
     public async Task<OrcamentoDto?> ObterPorOrdemAsync(Guid ordemServicoId, Guid? usuarioId, bool cliente, CancellationToken ct)
     {
@@ -19,47 +20,28 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
     }
 
     public Task DecidirExternamenteAsync(Guid ordemServicoId, StatusOrcamento decisao, CancellationToken ct)
-        => AplicarDecisaoAsync(ordemServicoId, decisao, Guid.Empty, ct);
+        => AplicarDecisaoAsync(ordemServicoId, decisao, Guid.Empty, $"Decisão externa: orçamento {decisao}.", ct);
 
     public async Task DecidirAsync(Guid ordemServicoId, Guid usuarioId, StatusOrcamento decisao, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        
-        var cliente = await clienteRepository.ObterPorUsuarioAsync(usuarioId, ct) ?? throw new ConflitoException("Usuário não possui cadastro de cliente.");
-        var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Orçamento não encontrado.");
-        
-        if (orcamento.ClienteId != cliente.Id) 
+        var cliente = await clienteRepository.ObterPorUsuarioAsync(usuarioId, ct)
+            ?? throw new ConflitoException("Usuário não possui cadastro de cliente.");
+        var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct)
+            ?? throw new OrcamentoNaoEncontradoException();
+
+        if (orcamento.ClienteId != cliente.Id)
             throw new ConflitoException("O orçamento não pertence ao cliente autenticado.");
-        
-        orcamento.Decidir(decisao);
 
-        if (decisao == StatusOrcamento.Recusado)
-        {
-            foreach (var item in orcamento.Itens)
-            {
-                var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
-                    ?? throw new KeyNotFoundException("Item de catálogo não encontrado para reposição de estoque.");
-
-                itemCatalogo.AdicionarEstoque(item.Quantidade);
-                db.HistoricosItensCatalogo.Add(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueAdicionado));
-            }
-        }
-        
-        var ordem = await ordemRepository.ObterPorIdAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Ordem não encontrada.");
-        var novoStatus = decisao == StatusOrcamento.Aprovado ? StatusOrdemServico.EmExecucao : StatusOrdemServico.Recebida;
-        
-        if (ordem.Status == StatusOrdemServico.AguardandoAprovacao) ordem.AlterarStatus(novoStatus);
-        
-        db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(ordem.Id, StatusOrdemServico.AguardandoAprovacao, novoStatus, $"Orçamento {decisao}.", usuarioId, TipoHistoricoOrdem.Orcamento));
-        
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        await AplicarDecisaoAsync(ordemServicoId, decisao, usuarioId, $"Orçamento {decisao}.", ct);
     }
 
-    private async Task AplicarDecisaoAsync(Guid ordemServicoId, StatusOrcamento decisao, Guid usuarioId, CancellationToken ct)
+    private async Task AplicarDecisaoAsync(Guid ordemServicoId, StatusOrcamento decisao, Guid usuarioId, string observacao, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Orçamento não encontrado.");
+        await unitOfWork.BeginTransactionAsync(ct);
+
+        try
+        {
+        var orcamento = await repository.ObterPorOrdemAsync(ordemServicoId, ct) ?? throw new OrcamentoNaoEncontradoException();
         orcamento.Decidir(decisao);
 
         if (decisao == StatusOrcamento.Recusado)
@@ -69,17 +51,22 @@ public sealed class OrcamentoService(IOrcamentoRepository repository, IOrdemServ
                 var itemCatalogo = await itemRepository.ObterPorIdAsync(item.ItemCatalogoId, ct)
                     ?? throw new KeyNotFoundException("Item de catálogo não encontrado para reposição de estoque.");
                 itemCatalogo.AdicionarEstoque(item.Quantidade);
-                db.HistoricosItensCatalogo.Add(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueAdicionado));
+                await unitOfWork.AddAsync(new HistoricoItemCatalogo(itemCatalogo, AcaoHistoricoItemCatalogo.EstoqueAdicionado), ct);
             }
         }
 
-        var ordem = await ordemRepository.ObterPorIdAsync(ordemServicoId, ct) ?? throw new KeyNotFoundException("Ordem não encontrada.");
+        var ordem = await ordemRepository.ObterPorIdAsync(ordemServicoId, ct) ?? throw new OrdemNaoEncontradaException();
         var novoStatus = decisao == StatusOrcamento.Aprovado ? StatusOrdemServico.EmExecucao : StatusOrdemServico.Recebida;
         if (ordem.Status == StatusOrdemServico.AguardandoAprovacao) ordem.AlterarStatus(novoStatus);
-        db.HistoricosOrdensServico.Add(new HistoricoOrdemServico(ordem.Id, StatusOrdemServico.AguardandoAprovacao, novoStatus, $"Decisão externa: orçamento {decisao}.", usuarioId, TipoHistoricoOrdem.Orcamento));
+        await unitOfWork.AddAsync(new HistoricoOrdemServico(ordem.Id, StatusOrdemServico.AguardandoAprovacao, novoStatus, observacao, usuarioId, TipoHistoricoOrdem.Orcamento), ct);
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        await unitOfWork.CommitAsync(ct);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(ct);
+            throw;
+        }
     }
 
     private static OrcamentoDto Map(Orcamento x) 

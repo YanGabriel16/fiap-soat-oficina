@@ -1,3 +1,5 @@
+using Oficina.Application.UseCases;
+
 namespace Oficina.Application.Tests.Controllers;
 
 public sealed class OrdemServicoControllerTests
@@ -45,11 +47,12 @@ public sealed class OrdemServicoControllerTests
         var atendenteId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
         var service = new Mock<IOrdemServicoService>();
-        service.Setup(x => x.CriarComOrcamentoAsync(
+        var useCase = new Mock<ICriarOrdemComOrcamentoUseCase>();
+        useCase.Setup(x => x.ExecutarAsync(
                 ClienteId, VeiculoId, atendenteId, "Revisão",
                 It.Is<IReadOnlyList<(Guid ItemCatalogoId, int Quantidade)>>(itens => itens.Count == 1 && itens[0].ItemCatalogoId == itemId && itens[0].Quantidade == 2),
                 150m, It.IsAny<CancellationToken>())).ReturnsAsync(Id);
-        var controller = new OrdemServicoController(service.Object) { ControllerContext = ContextoAutenticado(atendenteId, "Atendente") };
+        var controller = new OrdemServicoController(service.Object, criarOrdemUseCase: useCase.Object) { ControllerContext = ContextoAutenticado(atendenteId, "Atendente") };
         var request = new CriarOrdemServicoRequest(ClienteId, VeiculoId)
         {
             Descricao = "Revisão",
@@ -118,10 +121,11 @@ public sealed class OrdemServicoControllerTests
     public async Task AtualizarStatus_DeveRetornarNoContent()
     {
         var service = new Mock<IOrdemServicoService>();
-        var controller = new OrdemServicoController(service.Object) { ControllerContext = ContextoAutenticado() };
+        var useCase = new Mock<IAtualizarStatusOrdemUseCase>();
+        var controller = new OrdemServicoController(service.Object, atualizarStatusUseCase: useCase.Object) { ControllerContext = ContextoAutenticado() };
 
         Assert.That(await controller.AtualizarStatus(Id, new AtualizarStatusOrdemRequest(StatusOrdemServico.EmDiagnostico, "Diagnóstico iniciado"), CancellationToken.None), Is.TypeOf<NoContentResult>());
-        service.Verify(x => x.AtualizarStatusAsync(Id, StatusOrdemServico.EmDiagnostico, It.IsAny<Guid>(), "Diagnóstico iniciado", It.IsAny<CancellationToken>()), Times.Once);
+        useCase.Verify(x => x.ExecutarAsync(Id, StatusOrdemServico.EmDiagnostico, It.IsAny<Guid>(), "Diagnóstico iniciado", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -157,12 +161,13 @@ public sealed class OrdemServicoControllerTests
         var usuarioId = Guid.NewGuid();
         var service = new Mock<IOrdemServicoService>();
         var orcamentoService = new Mock<IOrcamentoService>();
-        var controller = new OrdemServicoController(service.Object, orcamentoService.Object) { ControllerContext = ContextoAutenticado(usuarioId, "Cliente") };
+        var useCase = new Mock<IDecidirOrcamentoUseCase>();
+        var controller = new OrdemServicoController(service.Object, orcamentoService.Object, decidirOrcamentoUseCase: useCase.Object) { ControllerContext = ContextoAutenticado(usuarioId, "Cliente") };
 
         var resultado = await controller.DecidirOrcamento(Id, new DecidirOrcamentoRequest(StatusOrcamento.Recusado), CancellationToken.None);
 
         Assert.That(resultado, Is.TypeOf<OkResult>());
-        orcamentoService.Verify(x => x.DecidirAsync(Id, usuarioId, StatusOrcamento.Recusado, It.IsAny<CancellationToken>()), Times.Once);
+        useCase.Verify(x => x.ExecutarAsync(Id, usuarioId, StatusOrcamento.Recusado, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static ControllerContext ContextoAutenticado(Guid? usuarioId = null, string role = "Cliente")

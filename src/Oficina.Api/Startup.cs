@@ -1,7 +1,7 @@
 using Oficina.Api.Configurations;
 using Oficina.Api.Middleware;
 using Oficina.Application.Configurations;
-using Oficina.Domain.Dtos;
+using Oficina.Application.Dtos;
 namespace Oficina.Api;
 
 public sealed class Startup(IConfiguration configuration)
@@ -15,6 +15,7 @@ public sealed class Startup(IConfiguration configuration)
         services.AddControllersConfiguration();
         services.AddDatabaseConfiguration(Configuration);
         services.AddServiceConfiguration();
+        services.AddInfrastructureConfiguration();
         services.AddEndpointsApiExplorer();
         services.AddSwaggerConfiguration();
         services.AddCorsConfiguration(Configuration);

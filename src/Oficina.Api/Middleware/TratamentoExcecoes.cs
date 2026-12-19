@@ -1,5 +1,5 @@
 using Oficina.Domain.Common;
-using Oficina.Domain.Dtos;
+using Oficina.Application.Dtos;
 
 namespace Oficina.Api.Middleware;
 
@@ -9,8 +9,9 @@ public sealed class TratamentoExcecoes(ILogger<TratamentoExcecoes> logger) : IEx
     {
         var (status, mensagem) = exception switch
         {
-            KeyNotFoundException => (StatusCodes.Status404NotFound, "Recurso não encontrado."),
-            ArgumentException => (StatusCodes.Status400BadRequest, "Dados inválidos."),
+            KeyNotFoundException => (StatusCodes.Status404NotFound, exception.Message),
+            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Autenticação necessária."),
+            ArgumentException => (StatusCodes.Status400BadRequest, exception.Message),
             ConflitoException => (StatusCodes.Status409Conflict, "Operação não permitida."),
             _ => (StatusCodes.Status500InternalServerError, "Ocorreu um erro interno.")
         };

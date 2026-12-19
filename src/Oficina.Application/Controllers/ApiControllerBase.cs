@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Oficina.Domain.Common;
-using Oficina.Domain.Dtos;
+using Oficina.Application.Dtos;
 
 namespace Oficina.Application.Controllers;
 
@@ -17,7 +17,8 @@ public abstract class ApiControllerBase : ControllerBase
         {
             var (status, mensagem) = exception switch
             {
-                KeyNotFoundException => (StatusCodes.Status404NotFound, "Recurso não encontrado."),
+                KeyNotFoundException => (StatusCodes.Status404NotFound, exception.Message),
+                UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Autenticação necessária."),
                 ArgumentException => (StatusCodes.Status400BadRequest, exception.Message),
                 ConflitoException => (StatusCodes.Status409Conflict, exception.Message),
                 _ => (StatusCodes.Status500InternalServerError, "Ocorreu um erro interno.")

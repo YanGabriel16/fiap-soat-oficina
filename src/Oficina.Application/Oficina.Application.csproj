@@ -7,8 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <ProjectReference Include="..\Oficina.Domain\Oficina.Domain.csproj" />
-    <ProjectReference Include="..\Oficina.Infra.Data\Oficina.Infra.Data.csproj" />
-    <ProjectReference Include="..\Oficina.Infra.Data.Postgres\Oficina.Infra.Data.Postgres.csproj" />
   </ItemGroup>
 </Project>
